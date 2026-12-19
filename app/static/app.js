@@ -21,12 +21,11 @@ const SAMPLE_INGREDIENTS = `【冷蔵】
 
 let latestPlan = null;
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+function createEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = String(text);
+  return el;
 }
 
 function renderPlan(resp) {
@@ -40,96 +39,127 @@ function renderPlan(resp) {
   document.getElementById("summaryText").textContent = plan.summary;
 
   const assumptionsEl = document.getElementById("assumptionsList");
-  assumptionsEl.innerHTML = (plan.assumptions || [])
-    .map((a) => `<li>${escapeHtml(a)}</li>`)
-    .join("");
+  assumptionsEl.replaceChildren(
+    ...(plan.assumptions || []).map((a) => createEl("li", null, a))
+  );
 
   const warningBox = document.getElementById("warningBox");
   const warningList = document.getElementById("warningList");
   const warnings = resp.warnings || [];
   if (warnings.length > 0) {
-    warningList.innerHTML = warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("");
+    warningList.replaceChildren(...warnings.map((w) => createEl("li", null, w)));
     warningBox.classList.remove("hidden");
   } else {
-    warningList.innerHTML = "";
+    warningList.replaceChildren();
     warningBox.classList.add("hidden");
   }
 
   const daysEl = document.getElementById("tabDays");
-  daysEl.innerHTML = plan.days
-    .map((d) => {
-      const mealsHtml = d.meals
-        .map(
-          (m) => `
-          <div class="border border-slate-200 rounded-lg p-3.5 bg-slate-50/60 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="font-semibold text-slate-900">
-                <span class="inline-block text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded mr-1.5">${escapeHtml(m.slot)}</span>
-                ${escapeHtml(m.name)}
-              </div>
-              <div class="text-xs font-medium text-slate-600">
-                ${m.calories_kcal} kcal（P:${m.protein_g}g / F:${m.fat_g}g / C:${m.carbs_g}g）
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              ${m.equipments
-                .map(
-                  (eq) =>
-                    `<span class="text-xs bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">🔧 ${escapeHtml(eq)}</span>`
-                )
-                .join("")}
-            </div>
-            <div class="text-xs text-slate-600">
-              <strong>使用食材:</strong> ${m.used_ingredients.map(escapeHtml).join("、")}
-            </div>
-            <ol class="text-xs text-slate-700 list-decimal pl-5 space-y-0.5">
-              ${m.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
-            </ol>
-          </div>
-        `
-        )
-        .join("");
+  const dayCards = plan.days.map((d) => {
+    const card = createEl(
+      "div",
+      "bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-3"
+    );
 
-      return `
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-            <h3 class="font-bold text-slate-900">${escapeHtml(d.label)}</h3>
-            <span class="text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full">
-              合計 ${d.daily_calories_kcal} kcal ｜ P:${d.daily_protein_g}g / F:${d.daily_fat_g}g / C:${d.daily_carbs_g}g
-            </span>
-          </div>
-          <div class="space-y-3">${mealsHtml}</div>
-        </div>
-      `;
-    })
-    .join("");
+    const header = createEl(
+      "div",
+      "flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2"
+    );
+    header.append(
+      createEl("h3", "font-bold text-slate-900", d.label),
+      createEl(
+        "span",
+        "text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full",
+        `合計 ${d.daily_calories_kcal} kcal ｜ P:${d.daily_protein_g}g / F:${d.daily_fat_g}g / C:${d.daily_carbs_g}g`
+      )
+    );
+
+    const mealsWrap = createEl("div", "space-y-3");
+    for (const m of d.meals) {
+      const mealCard = createEl(
+        "div",
+        "border border-slate-200 rounded-lg p-3.5 bg-slate-50/60 space-y-2"
+      );
+
+      const topRow = createEl(
+        "div",
+        "flex flex-wrap items-center justify-between gap-2"
+      );
+      const titleDiv = createEl("div", "font-semibold text-slate-900");
+      titleDiv.append(
+        createEl(
+          "span",
+          "inline-block text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded mr-1.5",
+          m.slot
+        ),
+        document.createTextNode(String(m.name ?? ""))
+      );
+      const nutritionDiv = createEl(
+        "div",
+        "text-xs font-medium text-slate-600",
+        `${m.calories_kcal} kcal（P:${m.protein_g}g / F:${m.fat_g}g / C:${m.carbs_g}g）`
+      );
+      topRow.append(titleDiv, nutritionDiv);
+
+      const eqRow = createEl("div", "flex flex-wrap gap-1.5");
+      eqRow.append(
+        ...(m.equipments || []).map((eq) =>
+          createEl(
+            "span",
+            "text-xs bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full",
+            `🔧 ${eq}`
+          )
+        )
+      );
+
+      const ingredientsDiv = createEl("div", "text-xs text-slate-600");
+      ingredientsDiv.append(
+        createEl("strong", null, "使用食材:"),
+        document.createTextNode(` ${(m.used_ingredients || []).join("、")}`)
+      );
+
+      const stepsList = createEl(
+        "ol",
+        "text-xs text-slate-700 list-decimal pl-5 space-y-0.5"
+      );
+      stepsList.append(...(m.steps || []).map((s) => createEl("li", null, s)));
+
+      mealCard.append(topRow, eqRow, ingredientsDiv, stepsList);
+      mealsWrap.append(mealCard);
+    }
+
+    card.append(header, mealsWrap);
+    return card;
+  });
+  daysEl.replaceChildren(...dayCards);
 
   const usageEl = document.getElementById("tabUsage");
   if (plan.ingredient_usage && plan.ingredient_usage.length > 0) {
-    usageEl.innerHTML = `
-      <table class="w-full text-sm text-left border-collapse">
-        <thead>
-          <tr class="border-b border-slate-200 text-slate-600">
-            <th class="py-2 pr-4">食材</th>
-            <th class="py-2">消費スケジュール</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${plan.ingredient_usage
-            .map(
-              (u) => `
-              <tr class="border-b border-slate-100">
-                <td class="py-2 pr-4 font-medium text-slate-800">${escapeHtml(u.ingredient)}</td>
-                <td class="py-2 text-slate-600">${escapeHtml(u.schedule)}</td>
-              </tr>
-            `
-            )
-            .join("")}
-        </tbody>
-      </table>
-    `;
+    const table = createEl("table", "w-full text-sm text-left border-collapse");
+    const thead = document.createElement("thead");
+    const headRow = createEl("tr", "border-b border-slate-200 text-slate-600");
+    headRow.append(
+      createEl("th", "py-2 pr-4", "食材"),
+      createEl("th", "py-2", "消費スケジュール")
+    );
+    thead.append(headRow);
+
+    const tbody = document.createElement("tbody");
+    for (const u of plan.ingredient_usage) {
+      const row = createEl("tr", "border-b border-slate-100");
+      row.append(
+        createEl("td", "py-2 pr-4 font-medium text-slate-800", u.ingredient),
+        createEl("td", "py-2 text-slate-600", u.schedule)
+      );
+      tbody.append(row);
+    }
+
+    table.append(thead, tbody);
+    usageEl.replaceChildren(table);
   } else {
-    usageEl.innerHTML = `<p class="text-sm text-slate-500">食材消費マップ情報はありません。</p>`;
+    usageEl.replaceChildren(
+      createEl("p", "text-sm text-slate-500", "食材消費マップ情報はありません。")
+    );
   }
 }
 
